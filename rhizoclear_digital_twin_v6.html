@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RhizoClear — 3D Digital Twin & IoT Monitor</title>
+<style>
+  :root{
+    --bg-deep:#081418;
+    --panel:#0F262E;
+    --panel-2:#123039;
+    --line:#1E4048;
+    --steel:#9FB2B8;
+    --steel-dim:#5E7278;
+    --water:#2E8FB0;
+    --vetiver:#5FA646;
+    --vetiver-dim:#2E5C24;
+    --amber:#E3A73E;
+    --danger:#DD5B44;
+    --good:#4FAE7A;
+    --text-hi:#EAF3F1;
+    --text-lo:#8FA6A9;
+    --mono: 'Consolas','SFMono-Regular','Menlo',monospace;
+    --sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg-deep);color:var(--text-hi);font-family:var(--sans);overflow:hidden;}
+  #app{display:flex;flex-direction:column;height:100vh;}
+
+  #topbar{
+    display:flex;align-items:baseline;gap:14px;padding:14px 22px;
+    background:linear-gradient(180deg,#0D2229,#081418);
+    border-bottom:1px solid var(--line);flex-shrink:0;
+  }
+  #topbar h1{font-size:18px;margin:0;letter-spacing:.04em;font-weight:600;color:var(--text-hi);}
+  #topbar span.tag{font-size:11px;color:var(--vetiver);letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--vetiver-dim);padding:3px 8px;border-radius:3px;}
+  #topbar .sub{margin-left:auto;font-size:11px;color:var(--text-lo);font-family:var(--mono);}
+
+  #main{flex:1;display:flex;min-height:0;}
+  #viewport{position:relative;flex:1;min-width:0;background:radial-gradient(ellipse at 50% 25%, #103038 0%, #050d10 78%);}
+  canvas{display:block;width:100%;height:100%;}
+  #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;color:var(--text-lo);letter-spacing:.08em;background:var(--bg-deep);z-index:5;transition:opacity .5s;}
+
+  #labels{position:absolute;inset:0;pointer-events:none;}
+  .zlabel{
+    position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+    background:rgba(8,20,24,.86);border:1px solid var(--line);border-radius:5px;
+    padding:4px 9px;font-size:11px;color:var(--steel);white-space:nowrap;
+    transition:border-color .15s, color .15s, background .15s;
+    backdrop-filter:blur(2px);
+  }
+  .zlabel b{color:var(--text-hi);font-weight:600;}
+  .zlabel:hover, .zlabel.active{border-color:var(--vetiver);color:var(--vetiver);background:rgba(20,50,40,.92);}
+  .zlabel::after{content:'';position:absolute;left:50%;bottom:-5px;width:6px;height:6px;background:inherit;border:1px solid var(--line);border-top:none;border-left:none;transform:translateX(-50%) rotate(45deg);}
+
+  #controls{position:absolute;left:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap;max-width:64%;}
+  #controls button{
+    background:var(--panel);border:1px solid var(--line);color:var(--steel);
+    font-family:var(--sans);font-size:12px;padding:8px 12px;border-radius:6px;cursor:pointer;
+    display:flex;align-items:center;gap:6px;transition:.15s;
+  }
+  #controls button:hover{border-color:var(--water);color:var(--text-hi);}
+  #controls button.on{background:var(--vetiver-dim);border-color:var(--vetiver);color:var(--text-hi);}
+  #controls button .dot{width:6px;height:6px;border-radius:50%;background:var(--steel-dim);}
+  #controls button.on .dot{background:var(--vetiver);}
+
+  #inspector{
+    position:absolute;right:16px;top:16px;width:270px;background:rgba(8,20,24,.94);
+    border:1px solid var(--line);border-radius:8px;padding:14px;font-size:12.5px;color:var(--text-lo);
+    line-height:1.55;opacity:0;transform:translateY(-6px);transition:.2s;pointer-events:none;
+  }
+  #inspector.show{opacity:1;transform:translateY(0);pointer-events:auto;}
+  #inspector h3{margin:0 0 6px;font-size:13px;color:var(--text-hi);}
+  #inspector .step{display:inline-block;font-family:var(--mono);font-size:10px;color:var(--vetiver);border:1px solid var(--vetiver-dim);border-radius:3px;padding:1px 5px;margin-bottom:6px;}
+  #inspector .specs{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--steel-dim);}
+
+  .slabel{
+    position:absolute;transform:translate(-50%,4px);pointer-events:none;text-align:center;
+  }
+  .slabel .badge{
+    width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:9px;font-weight:700;color:#fff;font-family:var(--mono);margin:0 auto 3px;
+    box-shadow:0 0 0 3px rgba(8,20,24,.85), 0 2px 6px rgba(0,0,0,.5);
+  }
+  .slabel .cap{font-size:9.5px;font-weight:700;letter-spacing:.03em;color:var(--text-hi);text-shadow:0 1px 3px #000;line-height:1.3;white-space:nowrap;}
+  .slabel .cap small{display:block;font-weight:500;color:var(--text-lo);font-size:8.5px;letter-spacing:.05em;}
+
+  #hint{position:absolute;left:16px;top:16px;font-size:11px;color:var(--text-lo);font-family:var(--mono);background:rgba(8,20,24,.72);padding:6px 10px;border-radius:5px;border:1px solid var(--line);}
+
+  #dashboard{width:340px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--line);padding:16px;overflow-y:auto;}
+  #dashboard h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-lo);margin:0 0 4px;}
+  #dashboard .dsub{font-size:11px;color:var(--steel-dim);font-family:var(--mono);margin-bottom:14px;}
+  .power{display:flex;align-items:center;gap:8px;background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:9px 11px;margin-bottom:14px;font-size:11.5px;color:var(--text-lo);}
+  .power .barwrap{flex:1;height:6px;background:#0A1D22;border-radius:3px;overflow:hidden;}
+  .power .bar{height:100%;background:linear-gradient(90deg,var(--vetiver-dim),var(--good));border-radius:3px;transition:width .6s;}
+  .card{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:12px 13px;margin-bottom:10px;}
+  .card .row1{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .card .name{font-size:12px;color:var(--text-hi);font-weight:600;}
+  .card .val{font-family:var(--mono);font-size:22px;color:var(--text-hi);display:flex;align-items:baseline;gap:5px;}
+  .card .val small{font-size:11px;color:var(--text-lo);font-family:var(--sans);}
+  .pill{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;padding:2px 7px;border-radius:10px;font-weight:600;}
+  .pill.normal{background:rgba(79,174,122,.16);color:var(--good);}
+  .pill.warn{background:rgba(227,167,62,.18);color:var(--amber);}
+  .pill.alert{background:rgba(221,91,68,.18);color:var(--danger);}
+  svg.spark{width:100%;height:30px;display:block;margin-top:4px;}
+  .footer-note{font-size:10.5px;color:var(--steel-dim);margin-top:6px;line-height:1.6;font-family:var(--mono);}
+  .stamp{font-size:10px;color:var(--steel-dim);text-align:right;font-family:var(--mono);margin-top:10px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <h1>RHIZOCLEAR — DIGITAL TWIN</h1>
+    <span class="tag">Live simulation</span>
+    <span class="sub" id="clock">—</span>
+  </div>
+  <div id="main">
+    <div id="viewport">
+      <div id="loading">BUILDING SCENE…</div>
+      <canvas id="c"></canvas>
+      <div id="hint">drag to orbit · scroll to zoom · click a zone</div>
+      <div id="labels"></div>
+      <div id="inspector"></div>
+      <div id="controls">
+        <button id="btnExplode"><span class="dot"></span>Exploded view</button>
+        <button id="btnFlow" class="on"><span class="dot"></span>Flow animation</button>
+        <button id="btnCine" class="on"><span class="dot"></span>Auto-orbit</button>
+        <button id="btnReset"><span class="dot"></span>Reset camera</button>
+      </div>
+    </div>
+    <aside id="dashboard">
+      <h2>IoT monitoring unit</h2>
+      <div class="dsub">Solar powered · module outlet, mast-mounted</div>
+      <div class="power">
+        <span>Solar</span>
+        <div class="barwrap"><div class="bar" id="solarBar" style="width:78%"></div></div>
+        <span id="solarPct">78%</span>
+      </div>
+      <div id="cards"></div>
+      <div class="footer-note">Values are a live simulated feed for demonstration — not connected to a physical sensor array.</div>
+      <div class="stamp" id="stamp">last update —</div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a1a20, 0.0105);
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 300);
+let camTarget = new THREE.Vector3(7.5,0.4,0);
+let sph = {theta:0.78, phi:1.02, radius:19};
+let autoOrbit = true;
+function updateCam(){
+  const x = camTarget.x + sph.radius*Math.sin(sph.phi)*Math.sin(sph.theta);
+  const y = camTarget.y + sph.radius*Math.cos(sph.phi);
+  const z = camTarget.z + sph.radius*Math.sin(sph.phi)*Math.cos(sph.theta);
+  camera.position.set(x,y,z);
+  camera.lookAt(camTarget);
+}
+updateCam();
+
+scene.add(new THREE.HemisphereLight(0xcdeaea, 0x08161a, 0.75));
+const sun = new THREE.DirectionalLight(0xfff2df, 1.6);
+sun.position.set(11,20,9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-14; sun.shadow.camera.right=14;
+sun.shadow.camera.top=10; sun.shadow.camera.bottom=-10;
+sun.shadow.camera.near=1; sun.shadow.camera.far=45;
+sun.shadow.bias=-0.0018;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x4a90c0, 0.4);
+fill.position.set(-9,7,-11);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0xbfe0ff, 0.5);
+rim.position.set(-4,3,12);
+scene.add(rim);
+
+/* ---------- manual orbit controls ---------- */
+let dragging=false, lastX=0,lastY=0;
+canvas.addEventListener('pointerdown', e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;autoOrbit=false;document.getElementById('btnCine').classList.remove('on');});
+window.addEventListener('pointerup', ()=>dragging=false);
+window.addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  const dx=e.clientX-lastX, dy=e.clientY-lastY;
+  lastX=e.clientX; lastY=e.clientY;
+  sph.theta -= dx*0.006;
+  sph.phi = Math.min(2.4, Math.max(0.35, sph.phi - dy*0.006));
+  updateCam();
+});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  sph.radius = Math.min(42, Math.max(7, sph.radius + e.deltaY*0.02));
+  updateCam();
+}, {passive:false});
+
+/* ---------- procedural canvas textures ---------- */
+function gratingTexture(){
+  const c = document.createElement('canvas'); c.width=c.height=128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2c3638'; ctx.fillRect(0,0,128,128);
+  ctx.fillStyle = '#141c1e';
+  for(let i=0;i<128;i+=16){ for(let j=0;j<128;j+=16){ ctx.beginPath(); ctx.arc(i+8,j+8,5,0,Math.PI*2); ctx.fill(); } }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3,3);
+  return tex;
+}
+function brushedMetalTexture(){
+  const c = document.createElement('canvas'); c.width=64; c.height=64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#8b9a9e'; ctx.fillRect(0,0,64,64);
+  for(let i=0;i<400;i++){
+    ctx.strokeStyle = `rgba(${Math.random()>0.5?'255,255,255':'20,30,32'},${(Math.random()*0.06).toFixed(3)})`;
+    const y = Math.random()*64;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(64,y+ (Math.random()-0.5)*2); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(4,2);
+  return tex;
+}
+
+/* ---------- materials ---------- */
+const M = {
+  hull: new THREE.MeshStandardMaterial({color:0x6b7a7e, metalness:0.55, roughness:0.4, map:brushedMetalTexture()}),
+  frame: new THREE.MeshStandardMaterial({color:0x8b9a9e, metalness:0.75, roughness:0.3}),
+  soil: new THREE.MeshStandardMaterial({color:0x43301e, roughness:0.95}),
+  root: new THREE.MeshStandardMaterial({color:0xa8763f, roughness:0.85}),
+  blade: new THREE.MeshStandardMaterial({color:0x5fa646, roughness:0.55, side:THREE.DoubleSide}),
+  blade2: new THREE.MeshStandardMaterial({color:0x4c8c3b, roughness:0.55, side:THREE.DoubleSide}),
+  coir: new THREE.MeshStandardMaterial({color:0x7a5230, roughness:0.9}),
+  screen: new THREE.MeshStandardMaterial({color:0x394648, metalness:0.55, roughness:0.45}),
+  panel: new THREE.MeshPhysicalMaterial({color:0x0e2136, metalness:0.7, roughness:0.22, clearcoat:0.6, clearcoatRoughness:0.25}),
+  iotbox: new THREE.MeshStandardMaterial({color:0xd8d8d0, roughness:0.55}),
+  pipe: new THREE.MeshStandardMaterial({color:0x8f9a9c, metalness:0.75, roughness:0.3}),
+  concrete: new THREE.MeshStandardMaterial({color:0x9c9186, roughness:0.95}),
+  led: new THREE.MeshStandardMaterial({color:0x5fe07a, emissive:0x2f9c48, emissiveIntensity:1.2}),
+  pontoon: new THREE.MeshStandardMaterial({color:0x36474a, metalness:0.35, roughness:0.55}),
+  bolt: new THREE.MeshStandardMaterial({color:0x1a2224, metalness:0.6, roughness:0.4}),
+  grating: new THREE.MeshStandardMaterial({map:gratingTexture(), roughness:0.7, metalness:0.4}),
+};
+
+/* ---------- module root ---------- */
+const moduleRoot = new THREE.Group();
+scene.add(moduleRoot);
+
+const HULL_LEN = 16.6;
+const hull = new THREE.Mesh(new THREE.BoxGeometry(HULL_LEN, 0.5, 3.6), M.hull);
+hull.position.set(HULL_LEN/2 - 0.6, -0.35, 0);
+hull.castShadow = true; hull.receiveShadow = true;
+moduleRoot.add(hull);
+
+// twin continuous floating pontoons (both sides, full length) with cross-strap bands + end eyelets
+const PONTOON_LEN = HULL_LEN + 0.8;
+const pontoonZ = [1.55, -1.55];
+pontoonZ.forEach(pz=>{
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,PONTOON_LEN,24), M.pontoon);
+  p.rotation.z = Math.PI/2;
+  p.position.set(HULL_LEN/2 - 0.6, -0.95, pz);
+  p.castShadow = true; p.receiveShadow = true;
+  moduleRoot.add(p);
+
+  const bandCount = 9;
+  for(let i=0;i<bandCount;i++){
+    const bx = -0.6 + (i/(bandCount-1))*HULL_LEN;
+    const band = shadowize(new THREE.Mesh(new THREE.TorusGeometry(0.46,0.045,8,20), M.frame));
+    band.rotation.y = Math.PI/2;
+    band.position.set(bx, -0.95, pz);
+    moduleRoot.add(band);
+    const tab = shadowize(new THREE.Mesh(new THREE.BoxGeometry(0.09,0.55,0.14), M.frame));
+    tab.position.set(bx, -0.6, pz);
+    moduleRoot.add(tab);
+  }
+
+  [-0.65, HULL_LEN - 0.55].forEach(ex=>{
+    const bracket = shadowize(new THREE.Mesh(new THREE.BoxGeometry(0.12,0.5,0.3), M.frame));
+    bracket.position.set(ex, -0.95, pz);
+    moduleRoot.add(bracket);
+    const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.1,0.025,8,16), M.bolt);
+    eyelet.position.set(ex, -0.95, pz + (pz>0?0.2:-0.2));
+    eyelet.rotation.x = Math.PI/2;
+    moduleRoot.add(eyelet);
+  });
+});
+
+// bolts along hull edge (instanced)
+{
+  const boltGeo = new THREE.SphereGeometry(0.045,8,8);
+  const count = 46;
+  const boltMesh = new THREE.InstancedMesh(boltGeo, M.bolt, count);
+  const dummy = new THREE.Object3D();
+  for(let i=0;i<count;i++){
+    const x = -0.9 + (i/(count-1))*HULL_LEN;
+    const z = (i%2===0)? 1.72 : -1.72;
+    dummy.position.set(x,-0.1,z);
+    dummy.updateMatrix();
+    boltMesh.setMatrixAt(i, dummy.matrix);
+  }
+  boltMesh.castShadow = true;
+  moduleRoot.add(boltMesh);
+}
+
+/* ---------- custom water shader ---------- */
+const waterUniforms = {
+  time:{value:0},
+  colorDeep:{value:new THREE.Color(0x0d3a48)},
+  colorShallow:{value:new THREE.Color(0x3fb0cf)},
+};
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: waterUniforms,
+  transparent:true,
+  vertexShader:`
+    uniform float time;
+    varying vec3 vNormalW;
+    varying vec3 vViewPos;
+    void main(){
+      vec3 pos = position;
+      pos.z += sin(pos.x*0.35 + time*0.9)*0.06 + cos(pos.y*0.5 + time*0.6)*0.045;
+      vec4 mv = modelViewMatrix * vec4(pos,1.0);
+      vViewPos = -mv.xyz;
+      vNormalW = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader:`
+    uniform vec3 colorDeep;
+    uniform vec3 colorShallow;
+    varying vec3 vNormalW;
+    varying vec3 vViewPos;
+    void main(){
+      vec3 viewDir = normalize(vViewPos);
+      float fresnel = pow(1.0 - max(dot(normalize(vNormalW), viewDir), 0.0), 2.5);
+      vec3 col = mix(colorDeep, colorShallow, fresnel*0.85 + 0.15);
+      gl_FragColor = vec4(col, 0.82);
+    }
+  `,
+});
+const waterGeo = new THREE.PlaneGeometry(90, 46, 60, 30);
+const waterPlane = new THREE.Mesh(waterGeo, waterMat);
+waterPlane.rotation.x = -Math.PI/2;
+waterPlane.position.y = -1.05;
+scene.add(waterPlane);
+
+/* ---------- zone groups ---------- */
+const zones = {};
+function makeZone(id, x){
+  const g = new THREE.Group();
+  g.position.set(x,0,0);
+  g.userData.baseX = x; g.userData.baseY = 0;
+  moduleRoot.add(g);
+  zones[id] = g;
+  return g;
+}
+function addFrame(mesh, group){
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({color:0x9fb2b8, transparent:true, opacity:0.6}));
+  edges.position.copy(mesh.position);
+  group.add(edges);
+}
+function shadowize(mesh){ mesh.castShadow=true; mesh.receiveShadow=true; return mesh; }
+
+/* 1. inlet + stilling zone */
+const zInlet = makeZone('inlet', 0.9);
+{
+  const floor = shadowize(new THREE.Mesh(new THREE.BoxGeometry(1.9,0.06,3.3), M.grating));
+  floor.position.set(0,0.05,0); zInlet.add(floor);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.9,1.1,3.4), new THREE.MeshStandardMaterial({color:0x274954, transparent:true, opacity:0.28, roughness:0.3}));
+  box.position.y = 0.2; zInlet.add(box); addFrame(box, zInlet);
+  const baffle = shadowize(new THREE.Mesh(new THREE.BoxGeometry(0.08,0.9,3.0), M.frame));
+  baffle.position.set(0.55,0.2,0); zInlet.add(baffle);
+  const pipe = shadowize(new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,3.2,20), M.pipe));
+  pipe.rotation.z = Math.PI/2; pipe.position.set(-2.6,1.3,0); zInlet.add(pipe);
+  const elbow = shadowize(new THREE.Mesh(new THREE.TorusGeometry(0.4,0.22,12,20,Math.PI/2), M.pipe));
+  elbow.position.set(-1.0,1.3,0); elbow.rotation.set(0,0,Math.PI); zInlet.add(elbow);
+  const down = shadowize(new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,1.5,20), M.pipe));
+  down.position.set(-1.0,0.55,0); zInlet.add(down);
+  const concreteBlock = shadowize(new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,2.2), M.concrete));
+  concreteBlock.position.set(-3.6,0.9,0); zInlet.add(concreteBlock);
+}
+
+/* 2. perforated baffle screen */
+const zScreen = makeZone('screen', 2.5);
+{
+  const plate = shadowize(new THREE.Mesh(new THREE.BoxGeometry(0.12,1.0,3.2), M.screen));
+  plate.position.y = 0.2; zScreen.add(plate);
+  const holeGeo = new THREE.CylinderGeometry(0.07,0.07,0.16,8);
+  const holeMat = new THREE.MeshStandardMaterial({color:0x08161a});
+  const holeMesh = new THREE.InstancedMesh(holeGeo, holeMat, 15);
+  const dummy = new THREE.Object3D(); let k=0;
+  for(let i=-2;i<=2;i++) for(let j=-1;j<=1;j++){
+    dummy.position.set(0,0.2+j*0.28,i*0.55); dummy.rotation.z=Math.PI/2; dummy.updateMatrix();
+    holeMesh.setMatrixAt(k++, dummy.matrix);
+  }
+  zScreen.add(holeMesh);
+}
+
+/* 3. hydraulic head chamber */
+const zHydro = makeZone('hydraulic', 3.9);
+{
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.7,1.1,3.4), new THREE.MeshStandardMaterial({color:0x1c5a70, transparent:true, opacity:0.25}));
+  box.position.y=0.2; zHydro.add(box); addFrame(box, zHydro);
+  const w = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.5,3.1), new THREE.MeshPhysicalMaterial({color:0x2e8fb0, transparent:true, opacity:0.7, roughness:0.15, clearcoat:0.4}));
+  w.position.y=-0.05; zHydro.add(w);
+}
+
+/* 4. vetiver rhizosphere zone (instanced grass) */
+const zVet = makeZone('vetiver', 9.0);
+const VLEN = 7.6;
+{
+  const tray = shadowize(new THREE.Mesh(new THREE.BoxGeometry(VLEN,0.9,3.4), new THREE.MeshStandardMaterial({color:0x2e3a3c, roughness:0.6})));
+  tray.position.y = 0.1; zVet.add(tray);
+  const soil = shadowize(new THREE.Mesh(new THREE.BoxGeometry(VLEN-0.15,0.6,3.15), M.soil));
+  soil.position.y = 0.35; zVet.add(soil);
+
+  const N = 260;
+  const bladeGeo = new THREE.ConeGeometry(0.032,0.85,4);
+  bladeGeo.translate(0,0.425,0);
+  const bladeMesh = new THREE.InstancedMesh(bladeGeo, M.blade, N);
+  bladeMesh.castShadow = true;
+  const dummy = new THREE.Object3D();
+  const phases = new Float32Array(N);
+  const baseRot = new Float32Array(N);
+  const bx = new Float32Array(N), bz = new Float32Array(N), bh = new Float32Array(N);
+  for(let i=0;i<N;i++){
+    bx[i] = (Math.random()-0.5)*(VLEN-0.6);
+    bz[i] = (Math.random()-0.5)*2.9;
+    bh[i] = 0.85 + Math.random()*0.25;
+    phases[i] = Math.random()*Math.PI*2;
+    baseRot[i] = (Math.random()-0.5)*0.4;
+    dummy.position.set(bx[i], 1.05, bz[i]);
+    dummy.rotation.set((Math.random()-0.5)*0.25, Math.random()*Math.PI, baseRot[i]);
+    dummy.scale.set(1,bh[i],1);
+    dummy.updateMatrix();
+    bladeMesh.setMatrixAt(i, dummy.matrix);
+  }
+  zVet.add(bladeMesh);
+  zVet.userData.grass = {mesh:bladeMesh, N, phases, baseRot, bx, bz, bh, dummy:new THREE.Object3D()};
+
+  for(let i=0;i<26;i++){
+    const r = shadowize(new THREE.Mesh(new THREE.ConeGeometry(0.05,0.75,5), M.root));
+    r.rotation.x = Math.PI;
+    r.position.set((Math.random()-0.5)*(VLEN-0.8), -0.15, (Math.random()-0.5)*2.8);
+    zVet.add(r);
+  }
+}
+
+/* 5. coir-biofilm cartridge zone */
+const zCoir = makeZone('coir', 13.4);
+{
+  const tray = shadowize(new THREE.Mesh(new THREE.BoxGeometry(1.9,0.9,3.4), new THREE.MeshStandardMaterial({color:0x2e3a3c})));
+  tray.position.y=0.1; zCoir.add(tray);
+  const cubeGeo = new THREE.BoxGeometry(0.32,0.32,0.32);
+  const cubeMesh = new THREE.InstancedMesh(cubeGeo, M.coir, 15);
+  cubeMesh.castShadow = true; cubeMesh.receiveShadow = true;
+  const dummy = new THREE.Object3D(); let k=0;
+  for(let i=-2;i<=2;i++) for(let j=-1;j<=1;j++){
+    dummy.position.set(i*0.34,0.55,j*1.0); dummy.rotation.y = Math.random()*0.3; dummy.updateMatrix();
+    cubeMesh.setMatrixAt(k++, dummy.matrix);
+  }
+  zCoir.add(cubeMesh);
+}
+
+/* 6. treated water outlet */
+const zOut = makeZone('outlet', 15.3);
+{
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.3,1.1,3.4), new THREE.MeshStandardMaterial({color:0x2e8fb0, transparent:true, opacity:0.2}));
+  box.position.y=0.2; zOut.add(box); addFrame(box, zOut);
+  const w = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.5,3.1), new THREE.MeshPhysicalMaterial({color:0x2e8fb0, transparent:true, opacity:0.65, roughness:0.15, clearcoat:0.4}));
+  w.position.y=-0.05; zOut.add(w);
+  const pipe = shadowize(new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,2.4,20), M.pipe));
+  pipe.rotation.z = Math.PI/2; pipe.position.set(1.6,0.0,0); zOut.add(pipe);
+}
+
+/* 7. IoT mast */
+const zIot = makeZone('iot', 15.1);
+{
+  const pole = shadowize(new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.0,12), M.frame));
+  pole.position.set(0,1.6,-0.9); zIot.add(pole);
+  const panel = shadowize(new THREE.Mesh(new THREE.BoxGeometry(1.0,0.06,0.7), M.panel));
+  panel.position.set(0,2.55,-0.5); panel.rotation.x = -0.5; zIot.add(panel);
+  const box = shadowize(new THREE.Mesh(new THREE.BoxGeometry(0.4,0.55,0.3), M.iotbox));
+  box.position.set(0,1.9,-0.9); zIot.add(box);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8), M.led);
+  led.position.set(0.15,2.05,-0.74); zIot.add(led);
+  zIot.userData.led = led;
+}
+
+/* ---------- physical sensor probes ---------- */
+function badgeTexture(text, hex){
+  const c = document.createElement('canvas'); c.width=c.height=96;
+  const ctx = c.getContext('2d');
+  ctx.beginPath(); ctx.arc(48,48,44,0,Math.PI*2); ctx.fillStyle = hex; ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.font='bold 30px Consolas, monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(text, 48, 51);
+  return new THREE.CanvasTexture(c);
+}
+const SENSOR_DEFS = [
+  {id:'ph-inlet', zone:'screen', x:0, color:'#3fae6d', icon:'pH', title:'pH SENSOR', sub:'(INLET)'},
+  {id:'level-hydro', zone:'hydraulic', x:0, color:'#3f7fae', icon:'~', title:'WATER LEVEL SENSOR', sub:'(CHAMBER)'},
+  {id:'do-vetiver', zone:'vetiver', x:0, color:'#2f8f7a', icon:'DO', title:'DO SENSOR', sub:'(TREATMENT ZONE)'},
+  {id:'ph-outlet', zone:'outlet', x:-0.2, color:'#3fae6d', icon:'pH', title:'pH SENSOR', sub:'(OUTLET)'},
+];
+const sensorProbes = [];
+SENSOR_DEFS.forEach(def=>{
+  const grp = zones[def.zone];
+  const rod = shadowize(new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,1.05,8), M.frame));
+  rod.position.set(def.x, -0.35, 1.85);
+  grp.add(rod);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.045,10,10), new THREE.MeshStandardMaterial({color:def.color, emissive:def.color, emissiveIntensity:0.5}));
+  cap.position.set(def.x, 0.18, 1.85);
+  grp.add(cap);
+
+  const lineGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(def.x, 0.22, 1.85), new THREE.Vector3(def.x, -1.05, 1.85)
+  ]);
+  const lineMat = new THREE.LineDashedMaterial({color:0x9fb2b8, dashSize:0.05, gapSize:0.05, transparent:true, opacity:0.6});
+  const line = new THREE.Line(lineGeo, lineMat);
+  line.computeLineDistances();
+  grp.add(line);
+
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map: badgeTexture(def.icon, def.color), transparent:true}));
+  sprite.scale.set(0.42,0.42,0.42);
+  sprite.position.set(def.x, -1.15, 1.85);
+  grp.add(sprite);
+
+  sensorProbes.push({def, grp, anchor:new THREE.Vector3(grp.userData.baseX + def.x, -1.45, 1.85)});
+});
+
+const sensorLabelsLayer = document.getElementById('labels');
+const sensorLabelEls = {};
+sensorProbes.forEach(sp=>{
+  const el = document.createElement('div');
+  el.className = 'slabel';
+  el.innerHTML = `<div class="badge" style="background:${sp.def.color}">${sp.def.icon}</div><div class="cap">${sp.def.title}<small>${sp.def.sub}</small></div>`;
+  sensorLabelsLayer.appendChild(el);
+  sensorLabelEls[sp.def.id] = el;
+});
+
+/* ---------- dimension line ---------- */
+{
+  const dimY = -1.35;
+  const dimMat = new THREE.LineBasicMaterial({color:0x5e7278});
+  const pts = [new THREE.Vector3(-0.6,dimY,1.9), new THREE.Vector3(16.0,dimY,1.9)];
+  moduleRoot.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), dimMat));
+  [-0.6,16.0].forEach(x=>{
+    const tick = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,dimY-0.12,1.9), new THREE.Vector3(x,dimY+0.12,1.9)]), dimMat);
+    moduleRoot.add(tick);
+  });
+}
+
+/* ---------- zone metadata ---------- */
+const ZONE_INFO = [
+  {id:'inlet', name:'Inlet + stilling zone', anchor:new THREE.Vector3(0.9,1.4,0), step:'01', desc:'Submerged downturned elbow connects directly to the industrial outlet. A stilling zone and baffle cut velocity so contaminated water enters smoothly, without splash or turbulence.', specs:'Ø200mm inlet · 1.9×1.1×3.4 m chamber'},
+  {id:'screen', name:'Perforated baffle screen', anchor:new THREE.Vector3(2.5,1.2,0), step:'02', desc:'Removes large debris, solids and suspended waste before water reaches the hydraulic chamber.', specs:'Stainless mesh · 15 apertures shown'},
+  {id:'hydraulic', name:'Hydraulic head chamber', anchor:new THREE.Vector3(3.9,1.1,0), step:'03', desc:'Controls flow and distributes it evenly across every downstream treatment zone.', specs:'1.7×1.1×3.4 m · gravity fed'},
+  {id:'vetiver', name:'Vetiver rhizosphere zone', anchor:new THREE.Vector3(9.0,1.9,0), step:'04', desc:'Vetiver roots and their rhizosphere microorganisms absorb, degrade and immobilize dissolved pollutants.', specs:'7.6 m bed · 260 culms modeled'},
+  {id:'coir', name:'Coir-biofilm cartridge zone', anchor:new THREE.Vector3(13.4,1.1,0), step:'05', desc:'Coir media hosts a microbial biofilm that further breaks down organics and reduces color.', specs:'15 cartridge cells · 0.32 m each'},
+  {id:'outlet', name:'Treated water outlet', anchor:new THREE.Vector3(15.3,1.1,0), step:'06', desc:'Treated water collects here and discharges safely, or is routed for reuse.', specs:'Ø160mm outlet'},
+  {id:'iot', name:'IoT monitoring unit', anchor:new THREE.Vector3(15.1,3.0,-0.7), step:'07', desc:'Solar-powered sensor mast — continuously logs pH, TDS, dissolved oxygen, turbidity and temperature.', specs:'pH · TDS · DO · turbidity · temp'},
+];
+
+const labelsLayer = document.getElementById('labels');
+const labelEls = {};
+ZONE_INFO.forEach(z=>{
+  const el = document.createElement('div');
+  el.className = 'zlabel';
+  el.innerHTML = `<b>${z.step}</b> ${z.name}`;
+  el.addEventListener('click', ()=>selectZone(z.id));
+  labelsLayer.appendChild(el);
+  labelEls[z.id] = el;
+});
+const inspector = document.getElementById('inspector');
+function selectZone(id){
+  Object.values(labelEls).forEach(el=>el.classList.remove('active'));
+  labelEls[id].classList.add('active');
+  const info = ZONE_INFO.find(z=>z.id===id);
+  inspector.innerHTML = `<span class="step">STEP ${info.step}</span><h3>${info.name}</h3><div>${info.desc}</div><div class="specs">${info.specs}</div>`;
+  inspector.classList.add('show');
+}
+
+/* ---------- explode toggle ---------- */
+let exploded = false;
+const explodeOffsets = {inlet:-1.0, screen:-0.4, hydraulic:0, vetiver:0, coir:0.6, outlet:1.1, iot:1.1};
+const explodeLift =    {inlet:0.3, screen:0.55, hydraulic:0.15, vetiver:0, coir:0.5, outlet:0.75, iot:1.6};
+document.getElementById('btnExplode').addEventListener('click', function(){
+  exploded = !exploded;
+  this.classList.toggle('on', exploded);
+});
+let flowing = true;
+document.getElementById('btnFlow').addEventListener('click', function(){
+  flowing = !flowing;
+  this.classList.toggle('on', flowing);
+});
+document.getElementById('btnCine').addEventListener('click', function(){
+  autoOrbit = !autoOrbit;
+  this.classList.toggle('on', autoOrbit);
+});
+document.getElementById('btnReset').addEventListener('click', ()=>{
+  sph = {theta:0.78, phi:1.02, radius:19};
+  camTarget.set(7.5,0.4,0);
+  updateCam();
+});
+
+/* ---------- flow particles ---------- */
+const flowParticles = [];
+const flowGeo = new THREE.SphereGeometry(0.06,8,8);
+for(let i=0;i<12;i++){
+  const mat = new THREE.MeshStandardMaterial({color: i<5?0x6b5636:0x2e8fb0, transparent:true, opacity:0.85, emissive:i<5?0x2a1e0f:0x0d3a48, emissiveIntensity:0.3});
+  const p = new THREE.Mesh(flowGeo, mat);
+  p.userData.t = i/12;
+  scene.add(p);
+  flowParticles.push(p);
+}
+function flowPath(t){
+  const x = -3.6 + t*19.2;
+  const y = 0.15 + Math.sin(t*Math.PI)*0.05;
+  return new THREE.Vector3(x, y, 0);
+}
+
+function resize(){
+  const vp = document.getElementById('viewport');
+  const w = vp.clientWidth, h = vp.clientHeight;
+  renderer.setSize(w,h);
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+document.getElementById('loading').style.opacity = '0';
+setTimeout(()=>document.getElementById('loading').style.display='none', 500);
+
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  waterUniforms.time.value = t;
+
+  const g = zVet.userData.grass;
+  const dummy = g.dummy;
+  for(let i=0;i<g.N;i++){
+    dummy.position.set(g.bx[i], 1.05, g.bz[i]);
+    dummy.rotation.set(0.0, 0, g.baseRot[i] + Math.sin(t*1.5 + g.phases[i])*0.14);
+    dummy.rotation.y = g.phases[i];
+    dummy.scale.set(1, g.bh[i], 1);
+    dummy.updateMatrix();
+    g.mesh.setMatrixAt(i, dummy.matrix);
+  }
+  g.mesh.instanceMatrix.needsUpdate = true;
+
+  zIot.userData.led.material.emissiveIntensity = 0.6 + Math.sin(t*3)*0.6;
+
+  Object.entries(zones).forEach(([id,grp])=>{
+    const targetX = grp.userData.baseX + (exploded ? explodeOffsets[id] : 0);
+    const targetY = grp.userData.baseY + (exploded ? explodeLift[id] : 0);
+    grp.position.x += (targetX - grp.position.x)*0.12;
+    grp.position.y += (targetY - grp.position.y)*0.12;
+  });
+
+  if(flowing){
+    flowParticles.forEach(p=>{
+      p.userData.t += 0.0022;
+      if(p.userData.t>1) p.userData.t -= 1;
+      p.position.copy(flowPath(p.userData.t));
+      p.visible = true;
+    });
+  } else { flowParticles.forEach(p=> p.visible = false); }
+
+  if(autoOrbit && !dragging){ sph.theta += 0.0016; updateCam(); }
+
+  ZONE_INFO.forEach(z=>{
+    const grp = zones[z.id];
+    const worldPos = z.anchor.clone().add(new THREE.Vector3(grp.position.x - grp.userData.baseX, grp.position.y - grp.userData.baseY, 0));
+    const proj = worldPos.clone().project(camera);
+    const vp = document.getElementById('viewport');
+    const x = (proj.x*0.5+0.5)*vp.clientWidth;
+    const y = (1-(proj.y*0.5+0.5))*vp.clientHeight;
+    const el = labelEls[z.id];
+    if(proj.z>1){ el.style.display='none'; }
+    else{ el.style.display='block'; el.style.left = x+'px'; el.style.top = y+'px'; }
+  });
+
+  sensorProbes.forEach(sp=>{
+    const worldPos = sp.anchor.clone().add(new THREE.Vector3(sp.grp.position.x - sp.grp.userData.baseX, sp.grp.position.y - sp.grp.userData.baseY, 0));
+    const proj = worldPos.clone().project(camera);
+    const vp = document.getElementById('viewport');
+    const x = (proj.x*0.5+0.5)*vp.clientWidth;
+    const y = (1-(proj.y*0.5+0.5))*vp.clientHeight;
+    const el = sensorLabelEls[sp.def.id];
+    if(proj.z>1){ el.style.display='none'; }
+    else{ el.style.display='block'; el.style.left = x+'px'; el.style.top = y+'px'; }
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+/* ================= IoT DASHBOARD SIMULATION ================= */
+const SENSORS = [
+  {id:'ph', name:'pH', unit:'', min:6.0, max:9.0, target:7.4, warnLow:6.4, warnHigh:8.4, decimals:2, step:0.06},
+  {id:'tds', name:'TDS', unit:'ppm', min:80, max:650, target:280, warnLow:120, warnHigh:520, decimals:0, step:9},
+  {id:'do', name:'Dissolved oxygen', unit:'mg/L', min:2.5, max:9.5, target:6.2, warnLow:3.5, warnHigh:9.0, decimals:1, step:0.15},
+  {id:'turb', name:'Turbidity', unit:'NTU', min:1, max:35, target:8, warnLow:0, warnHigh:22, decimals:1, step:0.9},
+  {id:'temp', name:'Temperature', unit:'°C', min:20, max:37, target:28, warnLow:21, warnHigh:35, decimals:1, step:0.3},
+];
+const state = {};
+SENSORS.forEach(s=>{ state[s.id] = { value:s.target, history:Array(24).fill(s.target) }; });
+const cardsEl = document.getElementById('cards');
+SENSORS.forEach(s=>{
+  const card = document.createElement('div');
+  card.className='card';
+  card.innerHTML = `
+    <div class="row1"><span class="name">${s.name}</span><span class="pill normal" id="pill-${s.id}">Normal</span></div>
+    <div class="val"><span id="val-${s.id}">${s.target.toFixed(s.decimals)}</span><small>${s.unit}</small></div>
+    <svg class="spark" viewBox="0 0 200 30" preserveAspectRatio="none"><polyline id="spark-${s.id}" fill="none" stroke="#5fa646" stroke-width="2" points=""/></svg>
+  `;
+  cardsEl.appendChild(card);
+});
+function statusFor(s, v){
+  if(v<s.warnLow*0.9 || v>s.warnHigh*1.08) return 'alert';
+  if(v<s.warnLow || v>s.warnHigh) return 'warn';
+  return 'normal';
+}
+function sparkColor(st){ return st==='alert'?'#dd5b44': st==='warn'?'#e3a73e':'#5fa646'; }
+function tick(){
+  SENSORS.forEach(s=>{
+    const st = state[s.id];
+    let v = st.value + (Math.random()-0.5)*s.step;
+    v += (s.target - v)*0.06;
+    v = Math.min(s.max, Math.max(s.min, v));
+    st.value = v;
+    st.history.push(v); st.history.shift();
+    document.getElementById('val-'+s.id).textContent = v.toFixed(s.decimals);
+    const status = statusFor(s,v);
+    const pill = document.getElementById('pill-'+s.id);
+    pill.className = 'pill '+status;
+    pill.textContent = status==='normal'?'Normal': status==='warn'?'Watch':'Alert';
+    const pts = st.history.map((val,i)=>{
+      const x = (i/(st.history.length-1))*200;
+      const norm = (val - s.min)/(s.max-s.min);
+      const y = 28 - norm*26;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const spark = document.getElementById('spark-'+s.id);
+    spark.setAttribute('points', pts);
+    spark.setAttribute('stroke', sparkColor(status));
+  });
+  const solar = 55 + Math.round(Math.sin(Date.now()/40000)*20) + Math.round(Math.random()*6);
+  const clamped = Math.min(96, Math.max(20, solar));
+  document.getElementById('solarBar').style.width = clamped+'%';
+  document.getElementById('solarPct').textContent = clamped+'%';
+  const now = new Date();
+  document.getElementById('stamp').textContent = 'last update ' + now.toLocaleTimeString();
+  document.getElementById('clock').textContent = now.toLocaleTimeString() + ' · simulated feed';
+}
+tick();
+setInterval(tick, 1600);
+selectZone('vetiver');
+</script>
+</body>
+</html>
